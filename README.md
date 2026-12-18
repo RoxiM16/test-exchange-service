@@ -17,6 +17,8 @@ Microservicio en Java para consumir un servicio externo de tipo de cambio y expo
 | Spring Data JPA | Incluido |
 | Lombok | Incluido |
 | Maven | Wrapper incluido |
+| JUnit 5 | Pruebas unitarias |
+| Mockito | Simulación de dependencias |
 
 ---
 
@@ -50,15 +52,17 @@ Datasource, JPA y consola H2 listos en `application.yaml`:
 ```
 pe.test.exchange
 ├── domain
-│   ├── model           ← Entidades JPA
+│   ├── model           ← Entidades JPA y Value Objects
 │   ├── repository      ← Interfaces de repositorio
-│   ├── service         ← Contratos de dominio
+│   ├── service         ← Contratos y reglas de negocio
 │   └── exception       ← Excepciones de dominio
 ├── application
-│   ├── controller      ← Endpoints REST
+│   ├── controller      ← Endpoints REST y manejo de errores
 │   ├── service         ← Lógica de aplicación
 │   └── dto             ← Request / Response
+│   └── mapper          ← Transformación de objetos
 └── infrastructure
+    ├── config          ← Configuración de componentes
     ├── external        ← Cliente Feign (YA IMPLEMENTADO)
     └── persistence     ← Implementaciones de repositorio
 ```
@@ -99,7 +103,7 @@ Usar `ExchangeRateApiClient` para obtener el tipo de cambio real desde:
 https://v6.exchangerate-api.com/v6/{apiKey}/latest/{baseCurrency}
 ```
 
-La API key ya está configurada en `application.yaml` bajo `exchange-rate.api.key`.
+La API Key se configura mediante la variable de entorno `EXCHANGE_RATE_API_KEY`, la cual se obtiene desde `application.yaml` bajo `exchange-rate.api key`. De esta manera, no se expone la clave en el repositorio.
 
 ### 3. Persistencia
 
@@ -123,8 +127,98 @@ Almacenar cada conversión en H2 con los siguientes datos:
 
 ## Cómo ejecutar
 
+### Windows (PowerShell)
+
+Configurar la API Key:
+
+```powershell
+$env:EXCHANGE_RATE_API_KEY = Read-Host "Ingresa la API Key"
+```
+
+Ingresar la clave proporcionada para el desafío.
+
+Desde la misma terminal y en la raíz del proyecto, ejecutar:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+La aplicación levanta en `http://localhost:8080`.
+
+### Linux / macOS (Bash)
+
 ```bash
+read -rs EXCHANGE_RATE_API_KEY
+export EXCHANGE_RATE_API_KEY
 ./mvnw spring-boot:run
 ```
+
+### Ejemplo de solicitud desde PowerShell
+
+```powershell
+Invoke-RestMethod -Method Post `
+    -Uri "http://localhost:8080/api/conversion" `
+    -ContentType "application/json" `
+    -Body '{"monto":100,"monedaOrigen":"USD","monedaDestino":"PEN"}'
+```
+
+### Consulta de conversiones en H2
+
+Ingresar a `http://localhost:8080/h2-console` con las credenciales indicadas anteriormente.
+
+```sql
+SELECT * FROM CONVERSIONS;
+```
+
+Los registros se eliminan al detener la aplicación debido a que H2 está configurado en memoria.
+
+
+### Manejo de errores
+
+Conversión exitosa: 200
+Datos de entrada inválidos: 400
+Error interno: 500
+Error del servicio externo: 502
+Tiempo de espera agotado: 504
+
+## Pruebas realizadas
+
+Se implementaron pruebas con JUnit y Mockito para validar las reglas de negocio, el servicio de aplicación y el comportamiento del proveedor externo mediante dependencias simuladas.
+
+Dentro de la carpeta `src/test/java` se encuentran las siguientes clases de pruebas:
+
+| Clase | Cantidad de pruebas |
+|---|---:|
+| ConversionDomainServiceTest | 7 |
+| CurrencyCodeTest | 5 |
+| ConversionServiceTest | 4 |
+| FeignExchangeRateProviderTest | 4 |
+| ExchangeServiceApplicationTests | 1 |
+| **Total** | **21** |
+
+Se obtuvieron 20 pruebas unitarias y una prueba de inicialización del contexto de Spring Boot.
+
+### Ejecución de pruebas
+
+Windows (PowerShell):
+
+```powershell
+.\mvnw.cmd clean test
+```
+
+Linux / macOS:
+
+```bash
+./mvnw clean test
+```
+
+### Resultado obtenido
+
+```text
+Tests run: 21, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+Finalmente, también se realizaron pruebas funcionales del endpoint REST y se verificó el almacenamiento de las conversiones exitosas en H2.
 
 La aplicación levanta en `http://localhost:8080`.
