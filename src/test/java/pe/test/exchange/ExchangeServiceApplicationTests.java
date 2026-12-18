@@ -9,5 +9,4 @@ class ExchangeServiceApplicationTests {
     @Test
     void contextLoads() {
     }
-
 }
